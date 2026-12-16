@@ -1,0 +1,29 @@
+.permission-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  overflow: auto;
+}
+.permission-page .box {
+  max-width: 420px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.permission-page h1 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.permission-page p {
+  color: var(--muted);
+}
+.permission-page .listen-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+.permission-page #result {
+  margin-top: 12px;
+  font-size: 13px;
+}

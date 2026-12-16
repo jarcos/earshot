@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Earshot</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="level-dot" id="levelDot" aria-hidden="true"></span>
+        <div class="brand-text">
+          <strong>Earshot</strong>
+          <span id="statusText" class="status">Not listening</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="historyBtn" class="icon-btn" title="Previous conversations" aria-label="Previous conversations">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path
+              d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6M3.5 3.8v3.1h3.1M10 6.5V10l2.5 1.8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          id="newConversationBtn"
+          class="icon-btn"
+          title="New conversation (the current one stays in the history)"
+          aria-label="New conversation"
+        >
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path
+              d="M10 4.5v11M4.5 10h11"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path
+              d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2Z M16.2 11.4l1.3 1-1.5 2.6-1.6-.6a6 6 0 0 1-1.7 1l-.3 1.7h-3l-.3-1.7a6 6 0 0 1-1.7-1l-1.6.6-1.5-2.6 1.3-1a6 6 0 0 1 0-2l-1.3-1 1.5-2.6 1.6.6a6 6 0 0 1 1.7-1L8.8 2.6h3l.3 1.7a6 6 0 0 1 1.7 1l1.6-.6 1.5 2.6-1.3 1a6 6 0 0 1 0 2Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="controls">
+      <button id="listenBtn" class="listen-btn">
+        <span class="listen-icon" aria-hidden="true"></span>
+        <span id="listenLabel">Listen to tab</span>
+      </button>
+      <button id="langChip" class="lang-chip" title="Transcription language. Click to change it for this conversation.">
+        Auto
+      </button>
+      <label class="mode">
+        <span class="sr-only">Automatic mode</span>
+        <select id="autoMode" title="What Claude does on its own while listening">
+          <option value="off">Only when I ask</option>
+          <option value="suggest">Suggest replies</option>
+          <option value="follow">Follow &amp; comment</option>
+          <option value="custom">My own instruction…</option>
+        </select>
+      </label>
+    </section>
+    <div id="customRow" class="custom-row" hidden>
+      <textarea
+        id="customInstruction"
+        rows="2"
+        placeholder="e.g. Tell me whenever someone gives a date, a number or a commitment, and note it down."
+        aria-label="Instruction for automatic mode"
+      ></textarea>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="assistant" role="tab">Assistant</button>
+      <button class="tab" data-view="transcript" role="tab">
+        Transcript <span id="lineCount" class="count"></span>
+      </button>
+    </nav>
+
+    <main>
+      <div id="assistantView" class="view feed" role="log" aria-live="polite">
+        <div id="emptyState" class="empty">
+          <p>Open a meeting, call or video and press <strong>Listen to tab</strong>.</p>
+          <p>
+            Then ask anything about what's being said, or pick an automatic mode above: suggested replies to the
+            questions you get, or a running commentary with Claude's take.
+          </p>
+        </div>
+      </div>
+      <div id="transcriptView" class="view transcript" hidden>
+        <div class="transcript-tools">
+          <button id="copyTranscriptBtn" class="text-btn">Copy</button>
+          <button id="downloadTranscriptBtn" class="text-btn">Download .md</button>
+        </div>
+        <div id="transcriptLines" class="lines"></div>
+      </div>
+    </main>
+
+    <div class="quick" id="quickBar">
+      <button class="chip" data-quick="reply">What do I say?</button>
+      <button class="chip" data-quick="summary">Summary</button>
+      <button class="chip" data-quick="opinion">Your take</button>
+    </div>
+
+    <footer class="composer">
+      <div class="composer-box">
+        <textarea id="input" rows="1" placeholder="Ask about what's being said…" aria-label="Ask Claude"></textarea>
+        <button id="sendBtn" class="send-btn" title="Send (Enter)" aria-label="Send">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path
+              d="M10 15V5M5.5 9.5 10 5l4.5 4.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="composer-meta"><span id="backendLabel"></span></div>
+    </footer>
+
+    <!-- History -->
+    <div id="historySheet" class="sheet" hidden>
+      <div class="sheet-head">
+        <strong>Conversations</strong>
+        <button id="closeHistoryBtn" class="icon-btn" aria-label="Close history">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted small">
+          Each tab you listen to is a conversation. They are saved in this browser only (the latest 100).
+        </p>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settingsSheet" class="sheet" hidden>
+      <div class="sheet-head">
+        <strong>Settings</strong>
+        <button id="closeSettingsBtn" class="icon-btn" aria-label="Close settings">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <fieldset>
+          <legend>Claude</legend>
+          <label class="radio"
+            ><input type="radio" name="backend" value="bridge" />
+            <span><strong>My subscription</strong> — through Claude Code on this computer</span></label
+          >
+          <label class="radio"
+            ><input type="radio" name="backend" value="api" />
+            <span><strong>API key</strong> from the Anthropic Console (billed separately)</span></label
+          >
+
+          <div data-show-backend="bridge" class="hint-box">
+            <p>
+              Uses your Claude Code login (the same one as <code>claude</code> in your terminal). You need Claude Code
+              signed in and Node.js 18+. Once, in a terminal:
+            </p>
+            <pre><code>cd path/to/earshot/bridge
+./install.sh</code></pre>
+            <p class="muted">Then press "Test connection". Restart Chrome if it doesn't answer the first time.</p>
+          </div>
+          <div data-show-backend="api">
+            <label class="field"
+              ><span>API key</span
+              ><input
+                type="password"
+                data-setting="apiKey"
+                placeholder="sk-ant-…"
+                autocomplete="off"
+                spellcheck="false"
+            /></label>
+            <p class="muted small">Stored only in this browser, inside the extension.</p>
+          </div>
+
+          <div class="row2">
+            <label class="field"
+              ><span>Model for your questions</span>
+              <select data-setting="modelAsk"></select
+            ></label>
+            <label class="field"
+              ><span>Model for automatic modes</span>
+              <select data-setting="modelAuto"></select
+            ></label>
+          </div>
+          <label class="field"
+            ><span>Claude writes in</span>
+            <select data-setting="answerLang"></select
+          ></label>
+          <div class="test-row">
+            <button id="testClaudeBtn" class="secondary-btn">Test connection</button>
+            <span id="testClaudeResult" class="test-result" role="status"></span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Transcription</legend>
+          <label class="field"
+            ><span>Engine</span>
+            <select data-setting="sttEngine">
+              <option value="webspeech">Chrome (Web Speech) — free</option>
+              <option value="whisper">Whisper / OpenAI-compatible API</option>
+            </select></label
+          >
+          <label class="field"
+            ><span>Language of the conversation</span>
+            <select data-setting="lang">
+              <option value="auto">Automatic (detect between two languages)</option>
+              <option value="en-US">English (US)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="es-ES">Spanish (Spain)</option>
+              <option value="es-MX">Spanish (Mexico)</option>
+              <option value="es-US">Spanish (US)</option>
+              <option value="ca-ES">Catalan</option>
+              <option value="pt-PT">Portuguese (Portugal)</option>
+              <option value="pt-BR">Portuguese (Brazil)</option>
+              <option value="fr-FR">French</option>
+              <option value="it-IT">Italian</option>
+              <option value="de-DE">German</option>
+              <option value="nl-NL">Dutch</option>
+            </select></label
+          >
+          <div data-show-lang="auto" class="row2">
+            <label class="field"
+              ><span>Between</span
+              ><select data-setting="autoLang1" class="lang-select"></select
+            ></label>
+            <label class="field"
+              ><span>and</span
+              ><select data-setting="autoLang2" class="lang-select"></select
+            ></label>
+          </div>
+          <p data-show-lang="auto" class="muted small">
+            In automatic mode, Earshot listens to a few lines, asks Claude which language it is and switches if needed.
+            It remembers each meeting's language by the tab title. You can always change it with the language button
+            next to "Listen".
+          </p>
+          <p data-show-stt="webspeech" class="muted small">
+            Chrome sends the audio to its speech service to transcribe it. Fast and free, but it understands one
+            language at a time.
+          </p>
+          <div data-show-stt="whisper">
+            <label class="field"
+              ><span>Base URL</span
+              ><input
+                type="url"
+                data-setting="whisperBaseUrl"
+                spellcheck="false"
+                placeholder="https://api.openai.com/v1"
+            /></label>
+            <label class="field"
+              ><span>Key</span
+              ><input
+                type="password"
+                data-setting="whisperKey"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="sk-…"
+            /></label>
+            <label class="field"
+              ><span>Model</span
+              ><input type="text" data-setting="whisperModel" spellcheck="false" placeholder="gpt-4o-mini-transcribe"
+            /></label>
+            <p class="muted small">
+              OpenAI: <code>gpt-4o-mini-transcribe</code>. Groq: base URL
+              <code>https://api.groq.com/openai/v1</code> and model <code>whisper-large-v3-turbo</code>. Audio is sent
+              in pieces cut at pauses, so text arrives a few seconds late.
+            </p>
+          </div>
+          <label class="check"
+            ><input type="checkbox" data-setting="includeMic" /> <span>Also include my microphone</span></label
+          >
+          <p class="muted small">
+            Without it, Claude only hears the other people. With Whisper your voice shows up as "Me"; with Chrome's
+            engine it is mixed with the tab.
+            <button id="micPermBtn" class="link-btn">Allow microphone</button>
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Context and automatic modes</legend>
+          <label class="field"
+            ><span>Who you are and what the conversation is about</span>
+            <textarea
+              data-setting="userContext"
+              rows="4"
+              placeholder="e.g. I'm a backend engineer. This is our weekly planning; I care about not missing tasks or blockers."
+            ></textarea>
+          </label>
+          <label class="field"
+            ><span>Minimum seconds between notes in "Follow &amp; comment" and "My own instruction"</span>
+            <input type="number" data-setting="followInterval" min="15" max="600" step="5" />
+          </label>
+        </fieldset>
+
+        <p class="muted small footnote">
+          Let people know when you are transcribing a conversation, and follow the recording rules where you are.
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Earshot · Microphone access</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+    <link rel="stylesheet" href="permission.css" />
+  </head>
+  <body class="permission-page">
+    <div class="box">
+      <h1>Let Earshot use your microphone</h1>
+      <p>
+        The side panel can't ask for permissions itself, so you grant it here once. The microphone is only used while
+        you are listening to a tab with "Also include my microphone" turned on.
+      </p>
+      <button id="grant" class="listen-btn">Allow microphone</button>
+      <p id="result" role="status"></p>
+    </div>
+    <script src="permission.js"></script>
+  </body>
+</html>
