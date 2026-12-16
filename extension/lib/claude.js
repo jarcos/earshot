@@ -6,6 +6,8 @@
 import { MODEL_IDS } from './settings.js';
 
 export const BRIDGE_HOST = 'com.earshot.claude_bridge';
+export const BRIDGE_PROTOCOL = 2; // what bridge/host.mjs reports in its pong
+export const DEFAULT_EXTENSION_ID = 'ppinplgbilkmdcleedkndddgfealihai'; // from the manifest key
 
 export function askClaude({ settings, model, effort, system, messages, maxTokens = 1500, onDelta, onStatus, signal }) {
   if (settings.backend === 'api') {
@@ -91,17 +93,30 @@ let port = null;
 let nextId = 0;
 const pending = new Map();
 
+// Errors carry a code so Settings can tell what to show next.
+// The bridge's own answers (Claude Code failed, was cancelled…) keep their message.
+function hostError({ message, code }) {
+  if (!code && /not logged in|please run \/login/i.test(message)) code = 'signed-out';
+  return Object.assign(new Error(message), { code });
+}
+
+// Chrome couldn't start the bridge or lost it.
 function bridgeError(message) {
+  let code;
+  let text = `Claude Code bridge: ${message}`;
   if (/not found/i.test(message)) {
-    return "The Claude Code bridge isn't installed on this computer. Run bridge/install.sh (see Settings), or use an API key.";
+    code = 'not-installed';
+    text = "The Claude Code bridge isn't installed on this computer (see the README), or use an API key.";
+  } else if (/forbidden/i.test(message)) {
+    code = 'forbidden';
+    text =
+      "The Claude Code bridge doesn't recognise this extension. Run bridge/install.sh again (see Settings → Claude).";
+  } else if (/exited/i.test(message)) {
+    code = 'crashed';
+    text =
+      'The Claude Code bridge closed as it started. Run bridge/install.sh again; if it keeps failing, the reason is in the bridge log (see the README).';
   }
-  if (/forbidden/i.test(message)) {
-    return "The Claude Code bridge doesn't recognise this extension. Run bridge/install.sh again.";
-  }
-  if (/exited/i.test(message)) {
-    return 'The Claude Code bridge closed as it started. Run bridge/install.sh again; if it keeps failing, the reason is in the bridge log (see the README).';
-  }
-  return `Claude Code bridge: ${message}`;
+  return Object.assign(new Error(text), { code });
 }
 
 function getPort() {
@@ -118,6 +133,9 @@ function getPort() {
       case 'status':
         req.onStatus?.(msg.message);
         break;
+      case 'login-url':
+        req.onUrl?.(msg.url);
+        break;
       case 'done':
         pending.delete(msg.id);
         req.resolve(req.text || msg.text || '');
@@ -128,14 +146,14 @@ function getPort() {
         break;
       case 'error':
         pending.delete(msg.id);
-        req.reject(new Error(msg.message));
+        req.reject(hostError(msg));
         break;
     }
   });
   port.onDisconnect.addListener(() => {
     const reason = chrome.runtime.lastError?.message || 'the bridge closed';
     port = null;
-    for (const req of pending.values()) req.reject(new Error(bridgeError(reason)));
+    for (const req of pending.values()) req.reject(bridgeError(reason));
     pending.clear();
   });
   return port;
@@ -153,7 +171,7 @@ function send(message, handlers = {}) {
       getPort().postMessage({ ...message, id });
     } catch (err) {
       pending.delete(id);
-      reject(new Error(bridgeError(err.message)));
+      reject(bridgeError(err.message));
       return;
     }
     handlers.signal?.addEventListener(
@@ -187,6 +205,23 @@ function viaBridge({ model, effort, system, messages, onDelta, onStatus, signal 
   return send({ type: 'run', model, effort, system, prompt: flatten(messages) }, { onDelta, onStatus, signal });
 }
 
+// Drops the connection when nothing is waiting on it, so the next request starts the bridge afresh.
+export function resetBridge() {
+  if (!port || pending.size) return;
+  try {
+    port.disconnect();
+  } catch {
+    /* already gone */
+  }
+  port = null;
+}
+
+// {protocol, version, auth: {loggedIn, method, email, plan} | null}; rejects with a coded error.
 export function pingBridge() {
   return send({ type: 'ping' });
+}
+
+// Runs Claude Code's own sign-in (`claude auth login`); resolves once it has finished.
+export function bridgeLogin({ onUrl, signal } = {}) {
+  return send({ type: 'login' }, { onUrl, signal });
 }

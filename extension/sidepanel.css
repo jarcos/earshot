@@ -709,26 +709,122 @@ legend {
 .row2 .field > span {
   min-height: 2.6em;
 }
-.hint-box {
+/* Claude Code setup: two numbered steps that turn into ticks. */
+.setup {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   font-size: 12.5px;
 }
-.hint-box p {
-  margin: 4px 0;
+.setup-intro {
+  margin: 0 0 8px;
+  color: var(--muted);
 }
-.hint-box pre {
-  margin: 6px 0;
-  background: var(--surface-2);
-  padding: 6px 8px;
-  border-radius: 6px;
-  overflow-x: auto;
+.setup a {
+  color: var(--accent-strong);
 }
-.hint-box pre code {
-  background: none;
+.setup-steps {
+  list-style: none;
+  margin: 0;
   padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.setup-step {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.step-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent);
+  color: #fff;
+}
+.setup-step[data-state='off'] .step-mark,
+.setup-step[data-state='checking'] .step-mark {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.setup-step[data-state='done'] .step-mark {
+  background: var(--ok);
+  font-size: 0;
+}
+.setup-step[data-state='done'] .step-mark::before {
+  content: '';
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border: 2px solid #fff;
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg);
+}
+.setup-step[data-state='error'] .step-mark {
+  background: var(--danger);
+}
+.setup-step[data-state='waiting'] .step-mark {
+  background: none;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  font-size: 0;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.setup-step[data-state='off'] .step-title {
+  color: var(--muted);
+}
+.step-title {
+  font-weight: 600;
+  line-height: 20px;
+}
+.step-note {
+  font-weight: 400;
+  color: var(--muted);
+}
+.step-text {
+  margin: 2px 0 4px;
+}
+.step-body .small {
+  margin: 4px 0 0;
+}
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.primary-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.primary-btn:hover {
+  background: var(--accent-strong);
+}
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-step[data-state='waiting'] .step-mark {
+    animation: none;
+  }
 }
 .muted {
   color: var(--muted);
@@ -773,6 +869,7 @@ legend {
   color: var(--accent-strong);
   text-decoration: underline;
   font-size: inherit;
+  cursor: pointer;
 }
 
 /* ---------- History ---------- */

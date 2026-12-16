@@ -176,14 +176,40 @@
             <span><strong>API key</strong> from the Anthropic Console (billed separately)</span></label
           >
 
-          <div data-show-backend="bridge" class="hint-box">
-            <p>
-              Uses your Claude Code login (the same one as <code>claude</code> in your terminal). You need Claude Code
-              signed in and Node.js 18+. Once, in a terminal:
+          <div data-show-backend="bridge" class="setup" id="claudeCodeSetup">
+            <p class="setup-intro">
+              Earshot asks Claude Code on this computer, signed in with your own Claude account. Earshot never sees your
+              login.
             </p>
-            <pre><code>cd path/to/earshot/bridge
-./install.sh</code></pre>
-            <p class="muted">Then press "Test connection". Restart Chrome if it doesn't answer the first time.</p>
+            <ol class="setup-steps" aria-live="polite">
+              <li class="setup-step" id="bridgeStep" data-state="checking">
+                <span class="step-mark" aria-hidden="true">1</span>
+                <div class="step-body">
+                  <div class="step-title"><span id="bridgeTitle">Checking the bridge…</span></div>
+                  <p class="step-text" id="bridgeText" hidden></p>
+                  <p class="muted small" id="bridgeHelp" hidden>
+                    Installing it is a one-off step from the
+                    <a id="readmeLink" target="_blank" rel="noopener noreferrer">README</a>. This panel notices when
+                    it's done.
+                  </p>
+                </div>
+              </li>
+              <li class="setup-step" id="loginStep" data-state="off">
+                <span class="step-mark" aria-hidden="true">2</span>
+                <div class="step-body">
+                  <div class="step-title"><span id="loginTitle">Sign in to Claude</span></div>
+                  <p class="step-text" id="loginText" hidden></p>
+                  <div class="step-actions" id="loginActions" hidden>
+                    <button id="loginBtn" class="primary-btn" type="button">Sign in to Claude Code</button>
+                    <a id="loginLink" class="link-btn" target="_blank" rel="noopener noreferrer" hidden
+                      >Open the sign-in page</a
+                    >
+                    <button id="cancelLoginBtn" class="link-btn" type="button" hidden>Cancel</button>
+                    <button id="switchAccountBtn" class="link-btn" type="button" hidden>Use another account</button>
+                  </div>
+                </div>
+              </li>
+            </ol>
           </div>
           <div data-show-backend="api">
             <label class="field"

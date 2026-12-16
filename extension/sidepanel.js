@@ -1,7 +1,7 @@
 // Side panel entry point: wires the modules up and restores the last conversation.
 import { state } from './panel/state.js';
 import { loadSettings } from './lib/settings.js';
-import { pingBridge } from './lib/claude.js';
+import { BRIDGE_PROTOCOL, pingBridge } from './lib/claude.js';
 import { notice, setupUi } from './panel/ui.js';
 import { setupTranscriptTools } from './panel/transcript.js';
 import { restoreCurrentConversation, setupConversations } from './panel/conversations.js';
@@ -28,15 +28,18 @@ async function init() {
   setStatus();
   await handlePendingInvoke();
 
-  // First run with the subscription option: the bridge must be installed once.
+  // With the subscription option, say early if Claude Code isn't ready yet.
   if (state.settings.backend === 'bridge') {
-    pingBridge().catch(() => {
-      notice(
-        'To use your Claude subscription, install the Claude Code bridge once (Settings → Claude). Or use an API key.',
-        'info',
-        { label: 'Show me how', run: openSettings }
-      );
-    });
+    const nudge = () =>
+      notice("Claude Code isn't ready yet: Settings → Claude shows what's missing. Or use an API key.", 'info', {
+        label: 'Open Settings',
+        run: openSettings,
+      });
+    pingBridge()
+      .then((info) => {
+        if ((info.protocol || 1) < BRIDGE_PROTOCOL || info.auth?.loggedIn === false) nudge();
+      })
+      .catch(nudge);
   }
 }
 

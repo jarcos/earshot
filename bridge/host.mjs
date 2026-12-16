@@ -6,10 +6,15 @@
 // login and streams the reply back. This file never reads or stores your
 // credentials: Claude Code handles them as usual.
 //
+// Signing in is Claude Code's own job too: 'login' runs `claude auth login`, which
+// opens Anthropic's sign-in page in your browser and keeps the result to itself.
+//
 // Protocol (JSON, each message prefixed with its 32-bit little-endian length):
-//   in : {type:'ping', id} | {type:'run', id, model, effort, system, prompt} | {type:'cancel', id}
-//   out: {id, type:'pong', version} | {id, type:'delta', text} | {id, type:'status', message}
-//        {id, type:'done', text} | {id, type:'error', message}
+//   in : {type:'ping', id} | {type:'run', id, model, effort, system, prompt}
+//        {type:'login', id} | {type:'cancel', id}
+//   out: {id, type:'pong', protocol, version, auth} | {id, type:'delta', text}
+//        {id, type:'status', message} | {id, type:'login-url', url}
+//        {id, type:'done', text} | {id, type:'error', message, code?}
 
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +22,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const CLAUDE = process.env.EARSHOT_CLAUDE_BIN || 'claude';
+const PROTOCOL = 2; // bumped when the extension needs something older bridges can't do
 const TIMEOUT_MS = 3 * 60 * 1000;
+const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
+const STATUS_TIMEOUT_MS = 15 * 1000;
 const MAX_MESSAGE_BYTES = 8 * 1024 * 1024; // the extension sends well under this
 const MODEL = /^[a-z0-9][a-z0-9.-]*$/i;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -70,6 +78,7 @@ function handle(message) {
   if (typeof id !== 'string') return;
   if (type === 'ping') ping(id);
   else if (type === 'run') run(message);
+  else if (type === 'login') login(id);
   else if (type === 'cancel') {
     running.get(id)?.kill('SIGINT');
     running.delete(id);
@@ -84,24 +93,131 @@ function childEnv() {
   return env;
 }
 
-function describeSpawnError(err) {
-  if (err.code === 'ENOENT') return `Can't find "${CLAUDE}". Install Claude Code and run bridge/install.sh again.`;
-  return `Couldn't run Claude Code: ${err.message}`;
+function spawnError(err) {
+  if (err.code === 'ENOENT') {
+    return {
+      type: 'error',
+      code: 'claude-missing',
+      message: `Can't find "${CLAUDE}". Install Claude Code and run the bridge installer again.`,
+    };
+  }
+  return { type: 'error', message: `Couldn't run Claude Code: ${err.message}` };
 }
 
-function ping(id) {
-  const child = spawn(CLAUDE, ['--version'], { cwd: WORKDIR, env: childEnv() });
-  let out = '';
-  let failed = false;
-  child.stdout.on('data', (d) => (out += d));
-  child.on('error', (err) => {
-    failed = true;
-    send({ id, type: 'error', message: describeSpawnError(err) });
+// Runs a short `claude` command and collects what it prints.
+function capture(args, timeoutMs = STATUS_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    const child = spawn(CLAUDE, args, { cwd: WORKDIR, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err = (err + d).slice(-2000)));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ error });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, out, err });
+    });
   });
-  child.on('close', (code) => {
-    if (failed) return;
-    if (code === 0) send({ id, type: 'pong', version: out.trim() });
-    else send({ id, type: 'error', message: `claude --version exited with code ${code}` });
+}
+
+// What the panel needs to know about your Claude Code login, and nothing more.
+function readAuth({ out }) {
+  try {
+    const s = JSON.parse(out);
+    if (typeof s.loggedIn !== 'boolean') return null;
+    return {
+      loggedIn: s.loggedIn,
+      method: typeof s.authMethod === 'string' ? s.authMethod : null,
+      email: typeof s.email === 'string' ? s.email : null,
+      plan: typeof s.subscriptionType === 'string' ? s.subscriptionType : null,
+    };
+  } catch {
+    return null; // an older Claude Code without `claude auth status`
+  }
+}
+
+async function ping(id) {
+  const version = await capture(['--version']);
+  if (version.error) return send({ id, ...spawnError(version.error) });
+  if (version.code !== 0) {
+    return send({ id, type: 'error', message: `claude --version exited with code ${version.code}` });
+  }
+  const auth = readAuth(await capture(['auth', 'status', '--json']));
+  send({ id, type: 'pong', protocol: PROTOCOL, version: version.out.trim(), auth });
+}
+
+function isAnthropicUrl(text) {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'https:' && /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Claude Code's own sign-in: it opens the page in your default browser, waits for
+// Anthropic to send you back to it on localhost and stores the login itself.
+function login(id) {
+  for (const [otherId, child] of running) {
+    if (child.isLogin) {
+      child.kill('SIGTERM');
+      running.delete(otherId);
+    }
+  }
+  const child = spawn(CLAUDE, ['auth', 'login', '--claudeai'], {
+    cwd: WORKDIR,
+    env: childEnv(),
+    stdio: ['ignore', 'pipe', 'pipe'], // nothing to paste: the browser hands the code to Claude Code
+  });
+  child.isLogin = true;
+  running.set(id, child);
+
+  let finished = false;
+  let sentUrl = false;
+  let output = '';
+  const timer = setTimeout(() => {
+    child.kill('SIGTERM');
+    finish({ type: 'error', code: 'login-timeout', message: 'Signing in took too long. Try again.' });
+  }, LOGIN_TIMEOUT_MS);
+
+  function finish(message) {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    if (running.get(id) === child) running.delete(id);
+    send({ id, ...message });
+  }
+
+  // Pass on the sign-in link, so the panel can offer it if no browser window opened.
+  const onOutput = (chunk) => {
+    output = (output + chunk).slice(-4000);
+    if (sentUrl) return;
+    for (const [candidate] of output.matchAll(/https:\/\/\S+(?=\s)/g)) {
+      if (isAnthropicUrl(candidate)) {
+        sentUrl = true;
+        send({ id, type: 'login-url', url: candidate });
+        return;
+      }
+    }
+  };
+  child.stdout.on('data', onOutput);
+  child.stderr.on('data', onOutput);
+  child.on('error', (err) => finish(spawnError(err)));
+  child.on('close', (code, signal) => {
+    if (signal === 'SIGINT' || signal === 'SIGTERM') return finish({ type: 'error', message: 'Cancelled' });
+    if (code === 0) return finish({ type: 'done', text: '' });
+    const detail = output
+      .replace(/https:\/\/\S+/g, '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !/paste code/i.test(line))
+      .slice(-2)
+      .join(' ');
+    finish({ type: 'error', message: `Claude Code couldn't sign in (code ${code}). ${detail}`.trim() });
   });
 }
 
@@ -170,7 +286,7 @@ function run({ id, model, effort, system, prompt }) {
     }
   }
 
-  child.on('error', (err) => finish({ type: 'error', message: describeSpawnError(err) }));
+  child.on('error', (err) => finish(spawnError(err)));
   child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-2000)));
   child.stdout.on('data', (chunk) => {
     pendingLine += chunk;

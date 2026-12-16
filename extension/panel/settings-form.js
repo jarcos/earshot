@@ -6,6 +6,7 @@ import { askClaude, pingBridge } from '../lib/claude.js';
 import { warnOnce } from './ui.js';
 import { renderLangChip } from './language.js';
 import { openMicPermission } from './listening.js';
+import { refreshClaudeCode, setupClaudeCode } from './claude-code.js';
 
 // Changes to these only apply when listening starts again.
 const CAPTURE_SETTINGS = [
@@ -27,6 +28,7 @@ export function saveSettingsSoon() {
 
 export function openSettings() {
   el.settingsSheet.hidden = false;
+  refreshClaudeCode();
 }
 
 export function refreshBackendLabel() {
@@ -124,6 +126,7 @@ export function setupSettingsForm() {
       applyVisibility();
       saveSettingsSoon();
       refreshBackendLabel();
+      refreshClaudeCode();
     })
   );
 
@@ -133,5 +136,6 @@ export function setupSettingsForm() {
     refreshBackendLabel();
   });
   $('#testClaudeBtn').addEventListener('click', testConnection);
+  setupClaudeCode();
   $('#micPermBtn').addEventListener('click', openMicPermission);
 }
